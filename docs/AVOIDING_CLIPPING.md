@@ -129,6 +129,8 @@ the front hip through the coat in run, 2-4 vertices, 24-36 mm.
 less room than the 8 mm the fit asks for. 16 of 132 shapes want more than 12 degrees, 5 of them end under 8 mm, 2 inside:
 - a short girl without muscle, uncommon proportions (the worst of 100 random bodies): 13 mm in idle, 7 in walk; another, taller: 3 mm in run;
 - the corner of all sliders (`corner_girl`): 4 mm in walk, 18 in run, there the thigh and the belly. `corner_boy` is clear, by 0.6 mm in walk.
+- the other clips, 37 shapes x 12 clips: girl `idle_fidget` 8 mm (3 without the cap), `soft+low+wide+pointed` jump 5, `corner_boy` jump 11,
+  `corner_girl` jump 32 / land 25 / `idle_fidget` 13. All others are clear.
 - No morph belongs to those mixes, so there is nothing to correct in the build. `tests/garment_inside.test.mjs` `PIN_FLOOR` holds the
   numbers. Next, if it ever shows: the elbow (forearm outwards), not more shoulder.
 
