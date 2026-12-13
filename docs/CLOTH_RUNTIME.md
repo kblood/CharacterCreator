@@ -10,7 +10,7 @@ plain skinned meshes. Nothing here is garment-specific: a new garment only needs
 | `web/cloth/solver.js` | XPBD solver: pure JS, no three.js, no per-step allocation; `advance(solver, job)` is shared by the worker and the sync path |
 | `web/cloth/colliders.js` | cloth capsules from `body_colliders.json` → posed capsules each frame (slider radii) |
 | `web/cloth/layers.js` | lower-layer collision points: the worn garments under a cloth garment, skinned each frame (see Lower layers) |
-| `web/cloth/drawfix.js` | drawn-frame contacts: the drawn (lag-compensated) positions are pushed out of THIS frame's capsules / layers (see Frame flow 4) |
+| `web/cloth/drawfix.js` | drawn-frame contacts: the drawn (lag-compensated) positions are pushed out of THIS frame's capsules / layers, and a triangle back over a toe that went through its middle (see Frame flow 6) |
 | `web/cloth/skin.js` | CPU morph + linear-blend skinning, normals |
 | `web/cloth/wind.js` | deterministic gusting wind velocity |
 | `web/cloth/worker.js` | module worker (browser) / `worker_threads` (node tests) |
@@ -60,6 +60,10 @@ plain skinned meshes. Nothing here is garment-specific: a new garment only needs
      `DRAW_REACH` = 8 cm) and is pushed out of their current planes; plus the nearest point per part now
      (within `DRAW_NEAR` = 4 cm) if it was in front of that point in the solved frame (a shoe toe that swung
      into the coat hem since);
+   - panels: the two above move particles, and those are 4-8 cm apart, so a toe could come out through the middle
+     of a hem triangle. A layer point that was behind a triangle in the solved frame and is at most 3 cm in front of
+     it now (`PANEL_DEPTH`) pushes that triangle's free corners back over it, each by its barycentric share. Skipped
+     when nothing moved since the solved frame. Not covered: a foot that is through in the solved frame already;
    - the solver state is not touched, so the worker and sync paths stay bit-identical.
 
 **Worker.** One job is in flight per garment and the result is one frame late. The worker is used when
@@ -353,8 +357,9 @@ Every test prints its numbers and tolerances.
 | skirt, 4 bodies | p99 ≤ 2.4 and < cloth off; pen ≤ 12 and ≤ cloth off; crossed 0 |
 | coat over tee + jeans, 8 bodies | per layer (tee, jeans, body) `through` ≤ 1 in walk and in run and ≤ 15 mm; total < cloth off; p99 ≤ 1.65; pen ≤ 6; crossed 0 (passes: through all 0; female p99 1.587, was 1.687 before the coat's layerThickness 0.015) |
 | layers | `collidesAsLayer`: briefs / panties / bra no; shoes / tee / jeans / skirt yes |
-| integrity (`tests/integrity.test.mjs`) | visible poke / sink per layer pair, 11 outfit × body cases (5 added 2026-10-01 from the full matrix's failures: coat / female, coat+shoes / neutral and old, tee+skirt+coat / female, tee+jeans+shoes / old); `KNOWN_FAILING` 2 entries (coat+shoes trenchcoat:socks, tee+jeans+shoes tshirt:body, both on old); hidden zones are not tested |
+| integrity (`tests/integrity.test.mjs`) | visible poke / sink per layer pair, 11 outfit × body cases (5 added 2026-10-01 from the full matrix's failures: coat / female, coat+shoes / neutral and old, tee+skirt+coat / female, tee+jeans+shoes / old); `KNOWN_FAILING` 1 entry (tee+jeans+shoes tshirt:body, on old; coat+shoes trenchcoat:socks passes since 2026-12-13); hidden zones are not tested |
 | shoes, more bodies (`integrity.test.mjs`) | tee + jeans + shoes on child, heavy, tall, old and male heavy / child: no shoes:socks, jeans:shoes |
+| drawn-frame contacts (`drawfix.test.mjs`) | a toe through the middle of a panel is covered again, pinned corners and feet already in front are left alone; coat hem over the toe in EVERY frame of walk → run, also without the arm capsules |
 | socks inside the shoe (`integrity.test.mjs`, static) | every CONFIG body and its male variant, bind pose: no sock TRIANGLE centroid lies outside the shoe (the shoe is behind it within 3 cm and nothing in front); catches the patches between vertices that the vertex-based harness misses |
 | worker vs sync | 40 frames with a varying step count and reset: `worker_threads` hash = main-thread hash, without and with lower layers |
 
@@ -397,7 +402,7 @@ node tools\cloth_integrity.mjs --fps 15 --json report.json       # low frame rat
   thresholds, except for pairs in `KNOWN_FAILING`. A known entry that starts passing fails the test, so remove
   entries as they are fixed. Until review 2026-10-01 the MATRIX had 6 cases that all passed and none of the
   failing ones; it now includes the reported cases (coat over underwear only, socks / shoes through the coat,
-  skirt + coat on female) and two that still fail, listed in `KNOWN_FAILING` with their numbers.
+  skirt + coat on female) and one that still fails, listed in `KNOWN_FAILING` with its numbers.
 
 **Baseline 2026-10-01** (full matrix, worker path, 60 fps): 461 of 1188 outfit × body × clip × pair cases above
 threshold. Max per-frame vertex count / deepest mm over bodies and clips:
