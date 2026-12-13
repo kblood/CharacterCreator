@@ -22,7 +22,7 @@ import { createSolver, clothParams, hashFloats } from '../web/cloth/solver.js';
 import { morphBase, skinPositions, skinNormals } from '../web/cloth/skin.js';
 import { clothColliderDefs, evalColliders, limitFlags } from '../web/cloth/colliders.js';
 import { windVelocity } from '../web/cloth/wind.js';
-import { hiddenZoneMask, coveringZoneMask, collidesAsLayer, filterIndex, layerHiddenZoneMask } from '../web/clothing_rules.js';
+import { hiddenZoneMask, coveringZoneMask, collidesAsLayer, filterIndex, layerHiddenZoneMask, armClearanceOf } from '../web/clothing_rules.js';
 import { createLayerSet, selectLayerVertices, bodyLayerMask } from '../web/cloth/layers.js';
 
 const PROJECT = fileURLToPath(new URL('..', import.meta.url));
@@ -112,8 +112,9 @@ export function loadData(dir = OUT) {
 /**
  * Duck-typed character: nodes of base_body.glb below a scene-root object (the animator moves root.position),
  * sliders -> bone positions + rebased inverse binds (character.js applySkeleton), FK world matrices.
+ * worn: catalog ids of the garments it wears; they decide how far out the arms are held (clothing_rules.js armClearanceOf).
  */
-export function createCharacter(D, values = {}) {
+export function createCharacter(D, values = {}, worn = []) {
   const N = D.G.json.nodes;
   const obj = n => {
     const o = { name: n.name, parent: null, children: [], rest: { t: n.translation || [0, 0, 0], r: n.rotation || [0, 0, 0, 1] } };
@@ -171,6 +172,7 @@ export function createCharacter(D, values = {}) {
   const humanoid = createHumanoid(mesh, { root });
   const animator = createAnimator(humanoid, { getBody: () => values });
   animator.bodyChanged();
+  animator.setArmClearance(armClearanceOf(D.catalog, worn, infl), { fade: 0 });
   const skinMats = new Float32Array(16 * bones.length);
   function update() {
     fk();
@@ -427,7 +429,7 @@ const pct = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) =>
 export function runTimeline(D, garmentIds, values = {}, opt = {}) {
   const { hz = HZ, duration = DURATION, preroll = PREROLL, wind = 0, over = {}, measureEvery = 3, onFrame = null,
     dtOf = null } = opt;
-  const ch = createCharacter(D, values);
+  const ch = createCharacter(D, values, [...garmentIds, ...(opt.under ?? [])]);
   const defs = clothColliderDefs(D.colliders);
   const caps = new Float32Array(defs.length * 7);
   // collide with the lower layers that are worn (opt.under), unless opt.layerCollide === false (metric only)

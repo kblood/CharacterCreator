@@ -92,6 +92,7 @@ Add one `dict(...)` to `GARMENTS`. The keys `cc_clothing.py` reads today:
 | `flare` | A | `{k, top, bottom}`: widen radially by up to ×k between two heights (skirt). |
 | `coat`, `lining`, `hides_lower` | C | see the trench-coat example (i). |
 | `cloth` | A, C | makes it a cloth garment (section e). |
+| `arm_clearance` | all | `(deg, {morph: deg})`, only for a garment that stands off the waist: how far out the arms must be held so that the forearms do not hang inside it (the coat; `AVOIDING_CLIPPING.md` section 2). |
 | `gen`, `sex`, `offset`, `band` | B | generator kind (`trunks` / `bikini` / `bra`; a new kind needs code in `underwear_fields`), sex, lift over the skin (m), trim / waistband width (m). |
 
 Next to `GARMENTS`:
@@ -121,6 +122,7 @@ Heights in `cloth`, `flare` and `coat` use `z_of`. The syntax is `<joint>[+-m]`,
 | `sex`, `collidesAsLayer: false`, `coveredBy` | route B | the sex the item is for; never a cloth layer; vertices covered per outer garment |
 | `hidesLowerVertices` | `hides_lower` | lower-garment vertices that this item's zone bit hides |
 | `cloth` | `cloth` | identical to the GLB mesh extras `ccCloth` (section e) |
+| `armClearance {deg, morphs}` | `arm_clearance` | a host that plays the clips calls `animator.setArmClearance(armClearanceOf(catalog, worn, influences))` after every outfit and body change (`web/clothing_rules.js`) |
 
 Top-level fields (`slots`, `slotLabels`, `bodyZones`, `defaultUnderwear`, `underwearSlots`, `rules`) also come from
 `cc_clothing.py`.

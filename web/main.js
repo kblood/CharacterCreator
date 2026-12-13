@@ -153,6 +153,7 @@ function update() {
   for (const m of parts) applySliders(m, values);
   if (joints) applySkeleton(body, joints, values);
   animator?.bodyChanged();
+  animator?.setArmClearance(clothing.armClearance(sliderInfluences(bodyValues())));   // room for a coat that stands off the waist
   applyTints(body.parent || body, tints());
   setSkinParams({ gender: values.gender });
   syncSexUI();

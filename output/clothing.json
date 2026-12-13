@@ -561,6 +561,27 @@
     "thickness": 0.02,
     "limit": "arms,hips",
     "layerThickness": 0.015
+   },
+   "armClearance": {
+    "deg": 8.8,
+    "morphs": {
+     "age_child": 3.4,
+     "age_old": 1.6,
+     "gender_female": 1.6,
+     "gender_male": -2.7,
+     "height_short": -0.6,
+     "height_tall": -1.0,
+     "muscle_max": 1.2,
+     "muscle_min": 3.5,
+     "proportions_ideal": -4.4,
+     "proportions_uncommon": 5.8,
+     "weight_max": -3.0,
+     "weight_min": -3.0,
+     "corr_weight_max__muscle_max": -1.6,
+     "corr_weight_max__muscle_min": 12.3,
+     "corr_weight_min__muscle_max": 0.4,
+     "corr_weight_min__muscle_min": -7.8
+    }
    }
   }
  ],

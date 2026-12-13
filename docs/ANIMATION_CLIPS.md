@@ -108,6 +108,9 @@ the forearm points inward rather than forward; the head pitches down 32 deg to t
   closed linearly + 8 mm. Worst pelvis frame step in a fade 20.7 mm (land -> run, pelvis rising from the absorb);
   run -> walk_back lifts the pelvis smoothly by up to ~5 cm during the fade, and interrupting the jump crouch with
   idle lifts the feet ~6.5 mm per frame for a few frames (ground guard, no snap).
+- `setArmClearance(deg, { fade = 0.3 })`: holds the upper arms `deg` further out in every clip (0 = the clips as authored, bit for
+  bit). For a garment that stands off the waist: the coat (`armClearance` in `clothing.json`, `armClearanceOf` in
+  `web/clothing_rules.js`). The baked clips (`output/animations`, `base_body_anim.glb`) are authored, without it.
 - `web/animation/idlevary.js`: while the animator rests in idle, after 6 s and then every 8-14 s (seeded PRNG) it
   plays one variant once (fade 0.6 s), never the same twice in a row. Viewer: "Idle variation" checkbox, on by
   default; off under `?shot` unless `?idleVary=1` (seed `?idleSeed=`, default 1).

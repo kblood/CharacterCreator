@@ -98,6 +98,16 @@ GARMENTS = [
                                height_front=0.045, flare_back=0.024, flare_front=0.03, lapel_width=0.075,
                                lapel_min=0.01, notch_width=0.014, peak_deg=35.0, lapel_offset=0.005, step=0.018,
                                body_gap=0.008)),
+         # Degrees the upper arms are held further out while the coat is worn (web/clothing_rules.js armClearanceOf): its waist
+         # stands 5-8 cm off the body and is pinned, so in the clips as authored the hanging forearms were inside it (hard pins up
+         # to 28 mm, female idle). Base + one delta per morph: a linear fit, never below the smallest angle that keeps every hard
+         # pin 8 mm outside the body in idle / walk / run, measured on 132 body shapes (tools/garment_inside.mjs).
+         arm_clearance=(8.8, dict(age_child=3.4, age_old=1.6, gender_female=1.6, gender_male=-2.7,
+                                 height_short=-0.6, height_tall=-1.0, muscle_max=1.2, muscle_min=3.5,
+                                 proportions_ideal=-4.4, proportions_uncommon=5.8, weight_max=-3.0,
+                                 weight_min=-3.0, corr_weight_max__muscle_max=-1.6,
+                                 corr_weight_max__muscle_min=12.3, corr_weight_min__muscle_max=0.4,
+                                 corr_weight_min__muscle_min=-7.8)),
          cloth=dict(pinTop="spine_02-0.02", pinBottom="hip-0.06", legShare=0.5, legShareFront=0.8, shareWidth=0.06,
                     # maxDistance 0.45 (was 0.6): the free skirt over-swung in run and the female front panel at the
                     # opening stretched (p99 1.687 > 1.65, review 2026-10-01); 0.45: max p99 1.544 over 8 bodies
@@ -3334,6 +3344,10 @@ class Clothing:
                 item["hidesLowerVertices"] = rec["hidesLower"]
             if ce:
                 item["cloth"] = ce
+            if g.get("arm_clearance"):
+                deg, morphs = g["arm_clearance"]
+                assert set(morphs) <= set(self.B.delta), "arm_clearance: unknown morph in %s" % sorted(morphs)
+                item["armClearance"] = {"deg": deg, "morphs": morphs}
             items.append(item)
         cat = {"version": 1, "slots": SLOTS, "slotLabels": SLOT_LABELS,
                "bodyZones": dict(sorted(self.zone_bits.items(), key=lambda kv: kv[1])),

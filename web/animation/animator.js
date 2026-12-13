@@ -24,7 +24,7 @@
 
 import { CLIPS, makeContext } from './clips.js';
 import { applyPose, resetPose, measure } from '../humanoid.js';
-import { qSlerp, qIdentity, vLerp } from './qmath.js';
+import { DEG, qSlerp, qIdentity, vLerp } from './qmath.js';
 import { fkPositions } from './canonical.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -66,6 +66,7 @@ export function createAnimator(humanoid, { clips = CLIPS, root = humanoid.root, 
   let timings = {};                 // clip name -> timing(ctx)
   let layers = [];                  // { name|null (rest), phase, w, target, rate, elapsed, then, once, fadeOut }
   let locoPhase = 0;                // shared phase of all locomotion layers
+  const arms = { now: 0, target: 0, rate: Infinity };   // arm clearance of the worn garments (deg), setArmClearance()
   let lastPose = null;
 
   const isLoop = name => name != null && clips[name]?.loop !== false;
@@ -103,9 +104,10 @@ export function createAnimator(humanoid, { clips = CLIPS, root = humanoid.root, 
   /** Seconds until a one-shot (or a once-played loop) layer ends. */
   const left = l => (isLoop(l.name) ? duration(l.name) - l.elapsed : (1 - l.phase) * duration(l.name));
 
+  const newContext = () => makeContext(rig, { speedScale, body: getBody() || {}, armClearance: arms.now * DEG });
   function rebuild() {
     rig = measure(humanoid);
-    ctx = makeContext(rig, { speedScale, body: getBody() || {} });
+    ctx = newContext();
     timings = {};
     for (const [n, c] of Object.entries(clips)) timings[n] = c.timing(ctx);
   }
@@ -162,7 +164,13 @@ export function createAnimator(humanoid, { clips = CLIPS, root = humanoid.root, 
     layers = layers.filter(l => l.w > 0);
   }
 
+  function setArms(v) { arms.now = v; if (ctx) ctx.armClearance = v * DEG; }
+
   function advance(dt) {
+    if (arms.now !== arms.target) {
+      const step = dt * arms.rate, d = arms.target - arms.now;
+      setArms(Math.abs(d) <= step ? arms.target : arms.now + Math.sign(d) * step);
+    }
     // weights
     for (const l of layers) {
       if (l.w === l.target) continue;
@@ -221,7 +229,17 @@ export function createAnimator(humanoid, { clips = CLIPS, root = humanoid.root, 
     resume() { paused = false; },
     setSpeed(s) {
       speedScale = clamp(Number(s) || 1, SPEED_MIN, SPEED_MAX);
-      if (rig) { ctx = makeContext(rig, { speedScale, body: getBody() || {} }); for (const [n, c] of Object.entries(clips)) timings[n] = c.timing(ctx); }
+      if (rig) { ctx = newContext(); for (const [n, c] of Object.entries(clips)) timings[n] = c.timing(ctx); }
+    },
+    /**
+     * Hold the upper arms `deg` degrees further out in every clip (0 = the clips as authored): the room the worn garments need
+     * between the hanging arms and a waist that stands off the body (armClearanceOf in web/clothing_rules.js). fade (s) eases
+     * the change; the rest pose (no clip) is not touched.
+     */
+    setArmClearance(deg, { fade = 0.3 } = {}) {
+      arms.target = clamp(Number(deg) || 0, 0, 45);
+      arms.rate = Math.abs(arms.target - arms.now) / Math.max(fade, 1e-6);
+      if (!(fade > 0) || paused || !layers.length) setArms(arms.target);
     },
     seek(t) {
       const m = main();
@@ -267,6 +285,8 @@ export function createAnimator(humanoid, { clips = CLIPS, root = humanoid.root, 
     },
     /** True if the clip registry has `name`. */
     has: name => !!clips[name],
+    /** Arm clearance in use now (deg), see setArmClearance. */
+    get armClearance() { return arms.now; },
     /** Last applied pose (canonical deltas incl. ground guard), or null at rest. For tests/debug. */
     lastPose: () => lastPose,
     /** Current weights, for tests/debug: [{ clip, weight, target }]. */

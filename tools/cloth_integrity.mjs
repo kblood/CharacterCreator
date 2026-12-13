@@ -423,7 +423,7 @@ export function runCase(D, outfit, bodyValues, opt = {}) {
   const { cloth = true, clips = null, onFrame = null, wind = cfg.wind } = opt;
   const t0 = performance.now();
   const ids = wornOutfit(D.catalog, outfit, bodyValues, cfg);
-  const ch = createCharacter(D, bodyValues);
+  const ch = createCharacter(D, bodyValues, ids);
   const defs = clothColliderDefs(D.colliders), caps = new Float32Array(defs.length * 7);
   // inner cloth garments first (the coat collides with the skirt's DRAWN shape of this frame, as runtime.js)
   const layerOf = id => D.catalog.items.find(i => i.id === id)?.layer ?? 0;
