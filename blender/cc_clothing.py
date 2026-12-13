@@ -1672,10 +1672,17 @@ class Clothing:
             return float(np.interp(-z, -zs, radius[:, j]))
         bz = [z_cut + ex["belt"] / 2, z_cut, z_cut - ex["belt"] / 2]
         belt_pos = np.zeros((3, M + 1, 3))
-        for i, z in enumerate(bz):
+        belt_r = np.zeros((3, M + 1))
+        for i in (2, 1, 0):                                 # bottom row first
+            z = bz[i]
             for j, a in enumerate(alphas):
-                rj = jacket_r(a, z)
-                r = max(rj or 0.0, skirt_r(j, z) if z <= z_top else 0.0) + ex["belt_offset"]
+                belt_r[i, j] = max(jacket_r(a, z) or 0.0, skirt_r(j, z) if z <= z_top else 0.0)
+                if belt_r[i, j] <= 0:
+                    # above the skirt the ray at a front edge can pass through the jacket's open front: go straight up
+                    # from the row below. Without it the two upper front corners of the coat's belt had radius 0 and
+                    # lay at the body's axis, 50-64 mm inside the body (tools/garment_inside.mjs)
+                    belt_r[i, j] = belt_r[i + 1, j]
+                r = belt_r[i, j] + ex["belt_offset"]
                 belt_pos[i, j] = (r * np.sin(a), cy - r * np.cos(a), z)
 
         skirt_list = grid_pos[:, :MC].reshape(-1, 3)
