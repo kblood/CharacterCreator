@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadData, createCharacter, bodySkin } from '../tools/cloth_sim.mjs';
 import { createBodyField } from '../tools/body_field.mjs';
-import { measureGarment, garmentPoints, KINDS, CLASSES, MAIN, SHAPES } from '../tools/garment_inside.mjs';
+import { measureGarment, garmentPoints, KINDS, CLASSES, MAIN, SHAPES, LOW_BREAST, CORNERS } from '../tools/garment_inside.mjs';
 import { armClearanceOf } from '../web/clothing_rules.js';
 import { CLIPS } from '../web/animation/clips.js';
 
@@ -56,20 +56,44 @@ test('finds the known fault: collapsed belt corners, at rest', () => {
 });
 
 // What other garments have today (measured 2026-12-13, not fixed): points over the limit on the worst shape, deepest mm. A ratchet:
-// it may only go down.
+// it may only go down. The soft low breast and the two corners of all sliders have their own numbers below.
+const ORDINARY = Object.keys(SHAPES).filter(b => !LOW_BREAST.includes(b) && !CORNERS.includes(b));
 const KNOWN_REST = { dress: [1, 3.3], jeans: [1, 2.1], boots: [2, 3.1] };
-test('rest pose: no garment point inside the body on any shape (known small faults may not grow)', () => {
+test('rest pose: no garment point inside the body on any ordinary shape (known small faults may not grow)', () => {
   for (const { id } of D.catalog.items) {
     const points = garmentPoints(D, id), [n, mm] = KNOWN_REST[id] ?? [0, 0];
     let most = 0, deep = 0, gap = Infinity, pin = Infinity, at = null;
-    for (const [body, values] of Object.entries(SHAPES)) {
-      const r = measureGarment(D, id, values, { poses: ['rest'], points }).rest, c = sum(r, KINDS, 'n');
+    for (const body of ORDINARY) {
+      const r = measureGarment(D, id, SHAPES[body], { poses: ['rest'], points }).rest, c = sum(r, KINDS, 'n');
       if (c) { deep = Math.max(deep, worst(r, KINDS)); at = body; }
       most = Math.max(most, c); gap = Math.min(gap, r.gap); pin = Math.min(pin, r.pinGap ?? Infinity);
     }
     report(`${id}: points inside, deepest mm, closest mm, closest hard pin mm`, [most, deep, gap, Number.isFinite(pin) ? pin : null, at], `${n} / ${mm}`);
     assert.ok(most <= n && deep <= mm, `${id}: ${most} points, ${deep} mm (${at})`);
     assert.ok(pin > 0, `${id}: hard pin ${pin} mm`);
+  }
+});
+
+// The same on the shapes no garment was fitted for (tools/garment_inside.mjs LOW_BREAST, CORNERS), measured 2026-12-13, a ratchet too:
+// [points, mm] on the low breast, then on the corners. Almost all of it is under hidden skin. The coat is the only one corrected for
+// the low breast (blender/cc_clothing.py coat_breast_room).
+const KNOWN_EXTREME = {
+  briefs: [1, 2.7, 1, 2], panties: [1, 2.7, 1, 2], bra: [2, 2.2, 0, 0], dress: [8, 7.7, 73, 14.3], shirt: [6, 9.2, 34, 15.9], tshirt: [8, 9, 46, 16.4],
+  hoodie: [5, 13.5, 42, 17.2], jacket: [2, 3.1, 33, 19.5], jeans: [0, 0, 44, 17.2], shorts: [0, 0, 12, 8.2], skirt: [0, 0, 16, 5.5],
+  boots: [0, 0, 77, 7.7], shoes: [0, 0, 78, 8.7], trenchcoat: [0, 0, 44, 14.1],
+};
+test('rest pose, extreme shapes: what is inside may not grow, and no hard pin is inside', () => {
+  for (const { id } of D.catalog.items) {
+    const points = garmentPoints(D, id), known = KNOWN_EXTREME[id] ?? [0, 0, 0, 0];
+    [LOW_BREAST, CORNERS].forEach((bodies, k) => {
+      const [n, mm] = known.slice(2 * k);
+      for (const body of bodies) {
+        const r = measureGarment(D, id, SHAPES[body], { poses: ['rest'], points }).rest, c = sum(r, KINDS, 'n'), deep = c ? worst(r, KINDS) : 0;
+        report(`${id} / ${body}: points inside, deepest mm, closest hard pin mm`, [c, deep, r.pinGap], `${n} / ${mm} / > 0`);
+        assert.ok(c <= n && deep <= mm, `${id} ${body}: ${c} points, ${deep} mm`);
+        assert.ok(r.pinGap == null || r.pinGap > 0, `${id} ${body}: hard pin ${r.pinGap} mm`);
+      }
+    });
   }
 });
 
@@ -81,6 +105,24 @@ test('trench coat: hard pins >= 8 mm outside the body in idle, walk and run, on 
   }
 });
 
+// Where the arms would have to be held out further than the 12 degrees that still look natural (the garment's armClearance.max), and
+// the shapes no morph corrects: the closest hard pin in idle / walk / run, mm, measured 2026-12-13 and rounded down. Negative = inside.
+// A ratchet: it may only go up. SLIM_GIRL is the worst of 100 random bodies.
+const SLIM_GIRL = { gender: -1, age: -0.98, height: -0.72, weight: 0.15, muscle: -0.95, proportions: -0.96 };
+const PIN_FLOOR = {
+  'weight_max+muscle_min': [10, 14, 10], 'gender_female+muscle_min': [20, 31, 31], 'gender_female+age_child': [7, 12, 16], proportions_uncommon: [13, 25, 29],
+  'soft+low': [13, 14, 9], 'soft+low+wide': [13, 10, 1], 'soft+low+wide+pointed': [13, 11, 0],
+  corner_girl: [4, -4, -18], corner_boy: [1, 0, 3], slim_girl: [-13, -7, 3],
+};
+test('trench coat: hard pins on the shapes that need more than the capped arm clearance, or a low soft breast, get no worse', () => {
+  const points = garmentPoints(D, 'trenchcoat').filter(p => p.kind === 'pin'), clips = ['idle', 'walk', 'run'];
+  for (const [body, floor] of Object.entries(PIN_FLOOR)) {
+    const R = measureGarment(D, 'trenchcoat', SHAPES[body] ?? SLIM_GIRL, { poses: clips, frames: 12, points }), got = clips.map(c => R[c].pinGap);
+    report(`${body}: closest hard pin mm, idle / walk / run`, got, `>= ${floor}`);
+    clips.forEach((c, k) => assert.ok(got[k] >= floor[k], `${body} ${c}: ${got[k]} mm`));
+  }
+});
+
 test('trench coat: no hard pin inside the body in any clip', () => {
   for (const body of ['neutral', 'female', 'child']) {
     const R = measureGarment(D, 'trenchcoat', SHAPES[body], { poses: Object.keys(CLIPS), frames: 12, points: garmentPoints(D, 'trenchcoat').filter(p => p.kind === 'pin') });
@@ -89,7 +131,7 @@ test('trench coat: no hard pin inside the body in any clip', () => {
   }
 });
 
-test('arm clearance: base + morph deltas, the largest of the worn items, never below 0', () => {
+test('arm clearance: base + morph deltas, the largest of the worn items, never below 0 or above max', () => {
   const catalog = { items: [{ id: 'a' }, { id: 'b', armClearance: { deg: 6, morphs: { x: 4, y: -9 } } }, { id: 'c', armClearance: { deg: 7, morphs: {} } }] };
   assert.equal(armClearanceOf(catalog, [], { x: 1 }), 0);
   assert.equal(armClearanceOf(catalog, ['a'], { x: 1 }), 0);
@@ -97,6 +139,9 @@ test('arm clearance: base + morph deltas, the largest of the worn items, never b
   assert.equal(armClearanceOf(catalog, ['b'], { y: 1 }), 0);
   assert.equal(armClearanceOf(catalog, ['a', 'b', 'c'], { x: -0.5 }), 7);
   assert.equal(armClearanceOf(null, ['b']), 0);
+  catalog.items[1].armClearance.max = 7.5;
+  assert.equal(armClearanceOf(catalog, ['b'], { x: 1 }), 7.5, 'never above max');
+  assert.equal(armClearanceOf(catalog, ['b'], { x: 0.25 }), 7);
   // only the coat stands off the waist where the arms hang; its morph names must exist on the body
   for (const it of D.catalog.items) assert.equal(!!it.armClearance, it.id === 'trenchcoat', it.id);
   for (const m of Object.keys(D.garments.trenchcoat.item.armClearance.morphs)) assert.ok(D.body.targetNames.includes(m), m);

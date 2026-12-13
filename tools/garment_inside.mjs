@@ -42,7 +42,10 @@ export const TOL = 0.002, NEAR = { otherLimb: 0.02, sameLimb: 0.04 };
 export const KINDS = ['pin', 'skin', 'free'], CLASSES = ['fit', 'contact', 'fold'];
 export const MAIN = ['neutral', 'tall', 'short', 'heavy', 'child', 'old', 'muscular', 'female', 'male'];
 /** Body shapes: the 9 of the cloth harness, every other end of a body slider, every corner of two sliders that has a corrective
- *  morph (gender x age, weight x muscle, gender x muscle, gender x weight), and the female breast extremes. */
+ *  morph (gender x age, weight x muscle, gender x muscle, gender x weight), the female breast extremes, the largest soft breast
+ *  hanging low (LOW_BREAST), and two corners of all six body sliders (CORNERS): no corrective morph exists for those, so the
+ *  morphs simply add up there, further from a real body than anywhere else. */
+export const LOW_BREAST = ['soft+low', 'soft+low+wide', 'soft+low+wide+pointed'], CORNERS = ['corner_girl', 'corner_boy'];
 export const SHAPES = (() => {
   const S = { neutral: {}, tall: { height: 1 }, short: { height: -1 }, heavy: { weight: 1 }, child: { age: -1 }, old: { age: 1 },
     muscular: { muscle: 1 }, female: { gender: -1 }, male: { gender: 1 } };
@@ -53,6 +56,10 @@ export const SHAPES = (() => {
   for (const c of CORRECTIVES) if (end[c.a] && end[c.b]) add(`${c.a}+${c.b}`, Object.fromEntries([end[c.a], end[c.b]]));
   for (const firm of [-1, 1]) add(`female+breast_max+firm${firm > 0 ? '+' : '-'}`, { gender: -1, breastSize: 1, breastFirmness: firm });
   add('female+breast_min', { gender: -1, breastSize: -1 });
+  const low = { gender: -1, breastSize: 1, breastFirmness: -1, breastHeight: -1 };
+  for (const [k, more] of [{}, { breastSpacing: 1 }, { breastSpacing: 1, breastProjection: 1 }].entries()) add(LOW_BREAST[k], { ...low, ...more });
+  add('corner_girl', { gender: -1, age: -1, height: -1, weight: 1, muscle: -1, proportions: 1 });
+  add('corner_boy', { gender: 1, age: -1, height: -1, weight: 1, muscle: 1, proportions: -1 });
   return S;
 })();
 
