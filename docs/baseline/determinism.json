@@ -23,6 +23,7 @@
  },
  "verdict": "deterministic: all 24 GLBs and 5 JSON files sha256-identical between build A and build B, and the GLBs sha256-identical to the committed output/",
  "notes": [
+  "The sha256 list belongs to commit 87bd0d7. The coat fit of 2026-12-13 rebuilt clothing_trenchcoat.glb, clothing_bra.glb, base_body.glb and clothing.json, so those four no longer match; the two-build comparison was not repeated for them.",
   "The JSON sidecars differ from a Windows checkout of output/ only by line endings (core.autocrlf: the checkout has CRLF, the build writes LF); their git blobs (git hash-object) are identical to the committed ones.",
   "Not rebuilt here: output/animations/*.json (node tools/sample_clips.mjs); the bake used the committed clip JSON.",
   "Build time about 4 min per build_base run, 13 s per bake on this machine."

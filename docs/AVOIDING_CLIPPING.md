@@ -126,13 +126,25 @@ the front hip through the coat in run, 2-4 vertices, 24-36 mm.
   SOLVED frame already, so it is the solver's contact at 60 fps, not the drawn frame.
 
 **Hard pins of the coat inside the body, at the arm cap (2026-12-13)** - more than 12 degrees looks like a gunslinger, so some bodies keep
-less room than the 8 mm the fit asks for. 16 of 132 shapes want more than 12 degrees, 5 of them end under 8 mm, 2 inside:
+less room than the 8 mm the fit asks for. Ordinary bodies (sliders within +-0.6, 150 random ones) are all clear in idle, walk and run, by
+5.7 mm or more. Of random bodies over the full slider range 61 of 150 and 75 of 200 want more than 12 degrees (up to 29), and in idle 19 of
+the 150 and 5 of the 200 have a pin inside. The known groups (mm inside, idle / walk / run):
+- heavy, no muscle, uncommon proportions, any age, either sex: the worst group, the forearm presses into the waist. Boy 20 / 20 / 20, the worst
+  random boy 24 / 22 / 22, girl 14 / 13 / 13, short old man 19 / 10 / 6, an average-height adult 6 / 2 / 3. A grown man of average height is clear, by 5;
 - a short girl without muscle, uncommon proportions (the worst of 100 random bodies): 13 mm in idle, 7 in walk; another, taller: 3 mm in run;
 - the corner of all sliders (`corner_girl`): 4 mm in walk, 18 in run, there the thigh and the belly. `corner_boy` is clear, by 0.6 mm in walk.
 - the other clips, 37 shapes x 12 clips: girl `idle_fidget` 8 mm (3 without the cap), `soft+low+wide+pointed` jump 5, `corner_boy` jump 11,
-  `corner_girl` jump 32 / land 25 / `idle_fidget` 13. All others are clear.
+  `corner_girl` jump 32 / land 25 / `idle_fidget` 13. Heavy + no muscle and the child touch in `idle_fidget` (2 and 1 mm in the independent
+  check, 0.1 and none in `garment_inside`). The heavy, uncommon group was not measured in these clips.
 - No morph belongs to those mixes, so there is nothing to correct in the build. `tests/garment_inside.test.mjs` `PIN_FLOOR` holds the
   numbers. Next, if it ever shows: the elbow (forearm outwards), not more shoulder.
+
+**T-shirt visible between the coat's jacket and belt, extreme shapes (2026-12-13)** - seen in the independent check, not fixed:
+- large soft breasts, worst when low: thin slivers in idle and run. Inferred: the belt is pushed out, the jacket is not;
+- a short thin girl with uncommon proportions: a hole in the jacket's back above the belt. Inferred: `waist_in` pulls the jacket in;
+- heavy with uncommon proportions: patches at the back of the belt; heavy + no muscle: a hairline at the belt in run.
+
+**Armpit fabric of the coat inside the body** - on heavy + no muscle 106 / 117 / 164 points in idle / walk / run, up to 38 mm. Hidden by the arm.
 
 **T-shirt speck at the rear armpit of the coat, run (female, heavy)** - one T-shirt vertex (shoulder blade side, 1.19-1.25 m) comes 15 mm
 through while the arm swings back; the arm used to hide it. Below the limit of the harness, visible in a close-up.

@@ -109,15 +109,22 @@ test('trench coat: hard pins >= 8 mm outside the body in idle, walk and run, on 
 // the shapes no morph corrects: the closest hard pin in idle / walk / run, mm, measured 2026-12-13 and rounded down. Negative = inside.
 // A ratchet: it may only go up. SLIM_GIRL is the worst of 100 random bodies.
 const SLIM_GIRL = { gender: -1, age: -0.98, height: -0.72, weight: 0.15, muscle: -0.95, proportions: -0.96 };
+// the worst group: the capped arms press into the waist (docs/AVOIDING_CLIPPING.md section 4)
+const HEAVY = { weight: 1, muscle: -1, proportions: -1 };
+const EXTREME = {
+  slim_girl: SLIM_GIRL, heavy_adult: HEAVY, heavy_boy: { ...HEAVY, gender: 1, age: -1, height: -1 },
+  heavy_girl: { ...HEAVY, gender: -1, age: -1, height: -1 }, heavy_old_man: { ...HEAVY, gender: 1, age: 1, height: -1 },
+};
 const PIN_FLOOR = {
   'weight_max+muscle_min': [10, 14, 10], 'gender_female+muscle_min': [20, 31, 31], 'gender_female+age_child': [7, 12, 16], proportions_uncommon: [13, 25, 29],
   'soft+low': [13, 14, 9], 'soft+low+wide': [13, 10, 1], 'soft+low+wide+pointed': [13, 11, 0],
   corner_girl: [4, -4, -18], corner_boy: [1, 0, 3], slim_girl: [-13, -7, 3],
+  heavy_adult: [-6, -3, -3], heavy_boy: [-21, -21, -20], heavy_girl: [-14, -14, -13], heavy_old_man: [-19, -10, -7],
 };
 test('trench coat: hard pins on the shapes that need more than the capped arm clearance, or a low soft breast, get no worse', () => {
   const points = garmentPoints(D, 'trenchcoat').filter(p => p.kind === 'pin'), clips = ['idle', 'walk', 'run'];
   for (const [body, floor] of Object.entries(PIN_FLOOR)) {
-    const R = measureGarment(D, 'trenchcoat', SHAPES[body] ?? SLIM_GIRL, { poses: clips, frames: 12, points }), got = clips.map(c => R[c].pinGap);
+    const R = measureGarment(D, 'trenchcoat', SHAPES[body] ?? EXTREME[body], { poses: clips, frames: 12, points }), got = clips.map(c => R[c].pinGap);
     report(`${body}: closest hard pin mm, idle / walk / run`, got, `>= ${floor}`);
     clips.forEach((c, k) => assert.ok(got[k] >= floor[k], `${body} ${c}: ${got[k]} mm`));
   }
