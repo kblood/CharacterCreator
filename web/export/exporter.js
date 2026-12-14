@@ -362,7 +362,8 @@ export function createExporter(deps) {
     const h = deps.getHumanoid?.();
     if (!h || o.animations === 'none') return { clips: [], extras: {} };
     const rig = measure(h);                                   // == the animator's rig for the current body
-    const ctx = makeContext(rig, { speedScale: 1, body: deps.bodyValues() });
+    const values = deps.bodyValues(), arms = deps.clothing.armClearance(sliderInfluences(values));   // room for a worn coat, as the viewer plays it
+    const ctx = makeContext(rig, { speedScale: 1, body: values, armClearance: arms * Math.PI / 180 });
     const names = o.animations === 'all' ? Object.keys(CLIPS) : o.animations.filter(n => CLIPS[n]);
     const joints = Object.keys(h.bones).filter(j => boneNames.has(h.bones[j].name));
     const rec = {};

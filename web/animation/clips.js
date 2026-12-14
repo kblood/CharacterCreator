@@ -27,9 +27,9 @@ const slider = (ctx, k) => clamp(Number(ctx.body?.[k]) || 0, -1, 1);
 const phaseOf = (t, T) => { const r = ((t % T) + T) % T; return r / T; };
 
 /** Clip context for one body. `rig` = restGeometry(...) of the current body. */
-export function makeContext(rig, { speedScale = 1, body = {} } = {}) {
+export function makeContext(rig, { speedScale = 1, body = {}, armClearance = 0 } = {}) {
   return {
-    rig, body: body || {}, speedScale: clamp(Number(speedScale) || 1, 0.25, 2),
+    rig, body: body || {}, speedScale: clamp(Number(speedScale) || 1, 0.25, 2), armClearance,
     legLength: rig.legLength, armLength: rig.armLength, height: rig.height, hipHeight: rig.hipHeight,
   };
 }
@@ -160,7 +160,12 @@ function leftArm(rig, { swing = 0, out = 6 * DEG, bend = 15 * DEG, shrug = 0, pr
   };
 }
 
-const bothArms = (rig, left, right) => ({ ...leftArm(rig, left), ...mirrorPose({ joints: leftArm(rig, right) }).joints });
+/** Both arms of a clip. ctx.armClearance (rad, animator.setArmClearance) holds the upper arms that much further out: room for a
+ *  garment that stands off the waist (the long coat). Every clip goes through here, so it applies to all of them. */
+function bothArms(ctx, left, right) {
+  const c = ctx.armClearance, arm = a => leftArm(ctx.rig, c ? { ...a, out: a.out + c } : a);
+  return { ...arm(left), ...mirrorPose({ joints: arm(right) }).joints };
+}
 
 /** Per-ctx cache of body-dependent constants (pelvis curve), so sample() stays cheap and periodic. */
 const cache = new WeakMap();
@@ -408,7 +413,7 @@ function locomotion(P) {
         yaw: -E.counterYaw * fr.yaw, roll: -0.8 * fr.roll, pitch: fr.lean * 0.6,
         headWorld: rx(0.25 * fr.lean),
       });
-      const arms = bothArms(ctx.rig, armParams(ctx, E, ph), armParams(ctx, E, wrap01(ph + 0.5)));
+      const arms = bothArms(ctx, armParams(ctx, E, ph), armParams(ctx, E, wrap01(ph + 0.5)));
       return { joints: { ...legJoints, ...up, ...arms }, root };
     },
   };
@@ -491,7 +496,7 @@ const idle = (() => {
         swing: 1.5 * DEG * Math.sin(TAU * ph + (sgn > 0 ? 0.4 : 1.9)), out: (6 + 8 * heavy) * DEG,
         bend: (16 + 2 * breath) * DEG, shrug: 1 * DEG * breath,
       });
-      return { joints: { ...legJoints, ...up, ...bothArms(ctx.rig, arm(1), arm(-1)) }, root };
+      return { joints: { ...legJoints, ...up, ...bothArms(ctx, arm(1), arm(-1)) }, root };
     },
   };
 })();
@@ -681,7 +686,7 @@ function sidestep(P) {
       const fr = frame(ctx, tm, sway, ph);
       const { root, legJoints } = placeLegs(ctx, fr, pelvis);
       const up = torso(fr.Dh, { roll: -0.8 * fr.roll + P.sideLean, pitch: P.lean * 0.6, headWorld: rx(0.25 * P.lean) });
-      const arms = bothArms(ctx.rig, armParams(ctx, tm, ph, 0), armParams(ctx, tm, wrap01(ph + 0.5), 1));
+      const arms = bothArms(ctx, armParams(ctx, tm, ph, 0), armParams(ctx, tm, wrap01(ph + 0.5), 1));
       return { joints: { ...legJoints, ...up, ...arms }, root };
     },
   };
@@ -712,7 +717,7 @@ function idleVariant({ name, period, pose }) {
       const legs = restLegs(rig), rootX = (p.shift || 0) * ctx.legLength;
       const { root, legJoints } = solveLegs(rig, Dh, [rootX, softMin0(plantedY(rig, Dh, [rootX, 0, 0], legs)) - 1e-4, 0], legs);
       const up = torso(Dh, { ...p.torso, headWorld: p.head });
-      return { joints: { ...legJoints, ...up, ...bothArms(rig, p.arms[0], p.arms[1]) }, root };
+      return { joints: { ...legJoints, ...up, ...bothArms(ctx, p.arms[0], p.arms[1]) }, root };
     },
   };
 }
@@ -878,7 +883,7 @@ function jumpSample(ctx, t, wob = null) {
     const f = wob == null ? 0 : Math.sin(TAU * wob + (i ? Math.PI : 0));
     return addArm(base, { swing: P.swing(t) + 8 * DEG * f, out: P.out(t) + 5 * DEG * f, bend: P.bend(t) - 16 * DEG, shrug: P.shrug(t) });
   };
-  return { joints: { ...legJoints, ...up, ...bothArms(rig, arm(0), arm(1)) }, root: r };
+  return { joints: { ...legJoints, ...up, ...bothArms(ctx, arm(0), arm(1)) }, root: r };
 }
 
 const jumpTiming = ctx => {

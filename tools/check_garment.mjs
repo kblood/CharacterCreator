@@ -108,8 +108,7 @@ export const CONFIG = {
   // fixed (the checker then reports the stale entry as FAIL). Never add one to hide a regression.
   // 2026-10-01: empty. The coat's lapel sliver and its child-run trenchcoat:jeans case passed after the hoodie /
   // shirt / shorts build (removed). The coat's other known integrity failures are in outfits this checker does not
-  // run: coat+shoes / old trenchcoat:socks is tests/integrity.test.mjs KNOWN_FAILING; the full list is
-  // docs/CLOTH_RUNTIME.md.
+  // run; the full list is docs/CLOTH_RUNTIME.md.
   knownExceptions: [],
 };
 

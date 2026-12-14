@@ -92,6 +92,7 @@ Add one `dict(...)` to `GARMENTS`. The keys `cc_clothing.py` reads today:
 | `flare` | A | `{k, top, bottom}`: widen radially by up to ×k between two heights (skirt). |
 | `coat`, `lining`, `hides_lower` | C | see the trench-coat example (i). |
 | `cloth` | A, C | makes it a cloth garment (section e). |
+| `arm_clearance` | all | `(deg, {morph: deg}, max)`, only for a garment that stands off the waist: how far out the arms must be held so that the forearms do not hang inside it (the coat; `AVOIDING_CLIPPING.md` section 2). |
 | `gen`, `sex`, `offset`, `band` | B | generator kind (`trunks` / `bikini` / `bra`; a new kind needs code in `underwear_fields`), sex, lift over the skin (m), trim / waistband width (m). |
 
 Next to `GARMENTS`:
@@ -121,6 +122,7 @@ Heights in `cloth`, `flare` and `coat` use `z_of`. The syntax is `<joint>[+-m]`,
 | `sex`, `collidesAsLayer: false`, `coveredBy` | route B | the sex the item is for; never a cloth layer; vertices covered per outer garment |
 | `hidesLowerVertices` | `hides_lower` | lower-garment vertices that this item's zone bit hides |
 | `cloth` | `cloth` | identical to the GLB mesh extras `ccCloth` (section e) |
+| `armClearance {deg, max, morphs}` | `arm_clearance` | a host that plays the clips calls `animator.setArmClearance(armClearanceOf(catalog, worn, influences))` after every outfit and body change (`web/clothing_rules.js`) |
 
 Top-level fields (`slots`, `slotLabels`, `bodyZones`, `defaultUnderwear`, `underwearSlots`, `rules`) also come from
 `cc_clothing.py`.
@@ -391,7 +393,7 @@ A garment is simulated in the viewer when it has the `_CLOTH_PIN` attribute, an 
   - Underwear never collides (`collidesAsLayer` false); every other slot does.
   - A simulated lower garment (the skirt under the coat) is a layer in its **drawn** shape of the same frame.
 - **Drawn-frame contacts** (`web/cloth/drawfix.js`, `DRAW_REACH` 8 cm, `DRAW_NEAR` 4 cm) fix what the one-frame
-  worker latency would otherwise show. Nothing per garment is needed.
+  worker latency would otherwise show, also a toe through the middle of a triangle. Nothing per garment is needed.
 
 ### Targets
 
@@ -616,7 +618,8 @@ dict(id="trenchcoat", slot="outerwear", layer=4, pack="male_casualsuit05", keep=
    - a 3-row belt over the cut.
 
    The new vertices are bound to body triangles (SynthFit), so they get all 92 morphs. The deltas are mirror-
-   symmetrised.
+   symmetrised. `hem_overlap`, `waist_in` and `breast_room` correct them where the waist must not follow the skin
+   (BLENDER_WORKFLOW.md "Long coat").
 3. **Collar.** `coat_collar` adds the standing collar and peaked lapels (285 vertices) after the clearance pass:
    pinned, head weight dropped, 8 mm from the body, `_CCCOLLAR`.
 4. **Layering.** `hide_lower` writes the coat bit into the T-shirt's `_CCZONE` (catalog `hidesLowerVertices`
@@ -736,8 +739,8 @@ The SKIP row is "sim / integrity: not a cloth garment". No WARN rows.
   CLOTH_RUNTIME.md.
   - The coat's other known matrix failures are not in the outfit this checker runs: `trenchcoat:body` (child /
     female / tall), `trenchcoat:shoes` and `trenchcoat:socks` (coat + shoes, old / male run).
-  - The `trenchcoat:socks` / old case in `tests/integrity.test.mjs` `KNOWN_FAILING` passed in this outfit, so
-    it is not an exception here.
+  - The `trenchcoat:socks` / old case passed in this outfit. Since 2026-12-13 it passes in coat + shoes too
+    (`web/cloth/drawfix.js`, panels).
 - **skirt, stretch:** child p99 1.721 is above the coat target (1.65) but inside the skirt's own limit (2.4)
   and below the skinned skirt.
 - **Holes (allowed per garment):**

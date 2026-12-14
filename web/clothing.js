@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { characterMeshes, bindToSkeleton } from './character.js';
 
 import { wearRules, resolveOutfit, hiddenZoneMask, coveringZoneMask, filterIndex, collidesAsLayer, outfitWithUnderwear,
-  swapUnderwearForSex, defaultUnderwear, isUnderwear, layerHiddenZoneMask } from './clothing_rules.js';
+  swapUnderwearForSex, defaultUnderwear, isUnderwear, layerHiddenZoneMask, armClearanceOf } from './clothing_rules.js';
 
 export { wearRules, resolveOutfit, hiddenZoneMask, coveringZoneMask, filterIndex };
 
@@ -255,6 +255,8 @@ export function createClothing(opts) {
     setOutfit, wear, takeOff, setColor, setSex, setUnderwear,
     /** Worn ids (logical: covered underwear is still worn). */
     worn: () => [...worn],
+    /** Degrees the worn garments need the arms held out on a body with these morph influences (clothing_rules.js). */
+    armClearance: influences => armClearanceOf(catalog, worn, influences),
     reset() {
       if (!catalog) return Promise.resolve();
       for (const it of catalog.items) { colors[it.id] = defaultColors(it); applyColors(it.id); }

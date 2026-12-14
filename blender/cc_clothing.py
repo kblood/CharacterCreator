@@ -97,7 +97,26 @@ GARMENTS = [
                    collar=dict(lapel_break="neck_01-0.245", own_collar_deg=75.0, gorge_deg=140.0, side_deg=70.0, height_back=0.072,
                                height_front=0.045, flare_back=0.024, flare_front=0.03, lapel_width=0.075,
                                lapel_min=0.01, notch_width=0.014, peak_deg=35.0, lapel_offset=0.005, step=0.018,
-                               body_gap=0.008)),
+                               body_gap=0.008),
+                   # Where the waist has to follow the body more than its skin does (coat_hem_under_belt, coat_waist_in,
+                   # coat_breast_room): the belt stays this far over the jacket's hem; metres the sides of the waist come in
+                   # on the shapes whose arms hang closest to it, and the belt's share of that; room for a large, soft
+                   # breast hanging at the belt.
+                   hem_overlap=0.008, waist_in=dict(proportions_uncommon=0.010, corr_gender_female__muscle_min=0.014,
+                                                    corr_weight_max__muscle_min=0.012),
+                   waist_in_belt=0.25, breast_room=0.018),
+         # Degrees the upper arms are held further out while the coat is worn (web/clothing_rules.js armClearanceOf): its waist
+         # stands 5-8 cm off the body and is pinned, so in the clips as authored the hanging forearms were inside it (hard pins up
+         # to 28 mm, female idle). Base + one delta per morph: a linear fit, never below the smallest angle that keeps every hard
+         # pin 8 mm outside the body in idle / walk / run, measured on 132 body shapes (tools/garment_inside.mjs). At most 12
+         # degrees: more looks like a gunslinger (the fit asks 21.6 for weight_max + muscle_min; with waist_in 12 is enough).
+         # On a few mixed shapes the forearms then stay a little inside (docs/AVOIDING_CLIPPING.md).
+         arm_clearance=(8.8, dict(age_child=3.4, age_old=1.6, gender_female=1.6, gender_male=-2.7,
+                                 height_short=-0.6, height_tall=-1.0, muscle_max=1.2, muscle_min=3.5,
+                                 proportions_ideal=-4.4, proportions_uncommon=5.8, weight_max=-3.0,
+                                 weight_min=-3.0, corr_weight_max__muscle_max=-1.6,
+                                 corr_weight_max__muscle_min=12.3, corr_weight_min__muscle_max=0.4,
+                                 corr_weight_min__muscle_min=-7.8), 12.0),
          cloth=dict(pinTop="spine_02-0.02", pinBottom="hip-0.06", legShare=0.5, legShareFront=0.8, shareWidth=0.06,
                     # maxDistance 0.45 (was 0.6): the free skirt over-swung in run and the female front panel at the
                     # opening stretched (p99 1.687 > 1.65, review 2026-10-01); 0.45: max p99 1.544 over 8 bodies
@@ -580,6 +599,8 @@ class Clothing:
         self.clearance(obj, g, rec)
         if g.get("coat", {}).get("closed"):
             rec["ext"]["beltClamp"] = self.belt_clamp(obj, rec["ext"])
+        if g.get("coat", {}).get("breast_room"):
+            rec["ext"]["breastRoom"] = self.coat_breast_room(obj, rec)
         if g.get("coat", {}).get("collar"):
             rec["ext"]["collar"] = self.coat_collar(obj, g, fit, rec)
             self.orient_outward(obj)
@@ -1672,10 +1693,17 @@ class Clothing:
             return float(np.interp(-z, -zs, radius[:, j]))
         bz = [z_cut + ex["belt"] / 2, z_cut, z_cut - ex["belt"] / 2]
         belt_pos = np.zeros((3, M + 1, 3))
-        for i, z in enumerate(bz):
+        belt_r = np.zeros((3, M + 1))
+        for i in (2, 1, 0):                                 # bottom row first
+            z = bz[i]
             for j, a in enumerate(alphas):
-                rj = jacket_r(a, z)
-                r = max(rj or 0.0, skirt_r(j, z) if z <= z_top else 0.0) + ex["belt_offset"]
+                belt_r[i, j] = max(jacket_r(a, z) or 0.0, skirt_r(j, z) if z <= z_top else 0.0)
+                if belt_r[i, j] <= 0:
+                    # above the skirt the ray at a front edge can pass through the jacket's open front: go straight up
+                    # from the row below. Without it the two upper front corners of the coat's belt had radius 0 and
+                    # lay at the body's axis, 50-64 mm inside the body (tools/garment_inside.mjs)
+                    belt_r[i, j] = belt_r[i + 1, j]
+                r = belt_r[i, j] + ex["belt_offset"]
                 belt_pos[i, j] = (r * np.sin(a), cy - r * np.cos(a), z)
 
         skirt_list = grid_pos[:, :MC].reshape(-1, 3)
@@ -1708,6 +1736,23 @@ class Clothing:
             sym = (d + d[mir] * flip) / 2
             d[ok] = sym[ok]
             d[:, 0] *= fade
+        if ex.get("waist_in") or ex.get("hem_overlap"):
+            def symmetric(d):
+                e = d.copy()
+                e[ok] = ((d + d[mir] * flip) / 2)[ok]
+                e[:, 0] *= fade
+                return e
+            jd = {b.name: None for b in me.shape_keys.key_blocks if b.name in deltas}
+            for name in jd:
+                arr = np.empty(n0 * 3, np.float32)
+                me.shape_keys.key_blocks[name].data.foreach_get("co", arr)
+                jd[name] = arr.reshape(-1, 3).astype(np.float64) - co
+            rows = np.r_[np.repeat(np.arange(R + 1), MC), vent_rows, np.repeat([-1], 3 * MC)].astype(int)     # -1 = belt
+            cols = np.r_[np.tile(np.arange(MC), R + 1), np.full(len(vent_rows), mid), np.tile(np.arange(MC), 3)].astype(int)
+            self.coat_waist_in(ex, co, (roots == jr) & (np.abs(co[:, 0]) < 0.3), new_pos, rows < 0, jd, deltas, z_cut, cy)
+            self.coat_hem_under_belt(ex, me, co, jpolys, roots == jr, new_pos, rows, cols, ns, zs, jd, deltas, z_cut, cy, symmetric)
+            for name, d in jd.items():
+                me.shape_keys.key_blocks[name].data.foreach_set("co", (co + d).astype(np.float32).ravel())
         print("BUILD coat skirt: %d of %d new vertices have a mirror partner, morph deltas symmetrized" % (ok.sum(), nn))
         # UVs: free rectangle of the atlas (the suit's jeans area); v span for roughly square texels
         u0, u1, v0, v1 = ex["uv"]
@@ -1787,6 +1832,146 @@ class Clothing:
                  3 * MC, v0, v1))
         return dict(verts=nn, skirt=(n0, n0 + ns), belt=(n0 + ns, n), rows=R + 1, cols=MC, n0=n0,
                     uv=(u0, u1, v0, v1), uv_per_m=float((u1 - u0) / arc[-1]), belt_uv=(bu0, bu1, bv0, bv1), z_cut=z_cut, hem_z=z_cut, z_hem=z_hem)
+
+    def coat_waist_in(self, ex, co, torso, new_pos, belt, jd, deltas, z_cut, cy):
+        """ex['waist_in'] = {morph: m}: on that morph the coat comes in by up to m metres at the sides of the waist
+        (jacket and skirt alike), fading out 20 cm above and 40 cm below the belt line. The belt comes in by only
+        ex['waist_in_belt'] of it: the simulated skirt keeps 15 mm from the clothes under it, so with less room there it
+        bulges out, over a belt that went all the way in. Why: the generated skirt is bound to the skin with a fixed offset
+        (5-7 cm at the pinned row), and on a body with narrow shoulders or thin arms the hanging forearms were inside it.
+        The clearance pass runs afterwards."""
+        def field(P):
+            a = np.degrees(np.abs(np.arctan2(P[:, 0], cy - P[:, 1])))                  # 0 = front, 90 = side, 180 = back
+            w = smoothstep(35, 62, a) * smoothstep(150, 115, a)
+            w = w * smoothstep(z_cut + 0.2, z_cut + 0.06, P[:, 2]) * smoothstep(z_cut - 0.4, z_cut - 0.08, P[:, 2])
+            d = np.c_[-P[:, 0], cy - P[:, 1], np.zeros(len(P))]
+            return d * (w / np.maximum(np.linalg.norm(d, axis=1), 1e-9))[:, None]
+        fj, fn = field(co) * torso[:, None], field(new_pos)
+        fn[belt] *= ex.get("waist_in_belt", 1.0)
+        for name, m in (ex.get("waist_in") or {}).items():
+            jd[name] += m * fj
+            deltas[name] += m * fn
+            print("BUILD coat waist in: %s %.0f mm at the sides" % (name, 1000 * m))
+
+    def coat_hem_under_belt(self, ex, me, co, jpolys, jacket, new_pos, rows, cols, ns, zs, jd, deltas, z_cut, cy, symmetric):
+        """The belt covers the jacket's hem at every shape. Belt and skirt top are bound to the nearest skin, and on a big
+        soft belly that skin slides down (weight_max + muscle_min: 63 mm at the front) while the jacket's hem stays, so
+        the shirt showed between them. Per morph, on top of its context (key_contexts): where the belt's top edge is less
+        than ex['hem_overlap'] over a hem point (or less than at neutral, if that is smaller), the belt and the top of the
+        skirt move up by what is missing, fading out 40 cm down the skirt, and out to the distance from the skin they had
+        (the belt also to belt_offset over the jacket). Morphs that lack less than 4 mm anywhere are not touched."""
+        B = self.B
+        if not ex.get("hem_overlap"):
+            return
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        hem = np.array(sorted({v.index for e in bm.edges if e.is_boundary for v in e.verts}), np.int64)
+        bm.free()
+        top = np.arange(ns, ns + cols.max() + 1)                         # belt, top row
+        hem = hem[jacket[hem] & (np.abs(co[hem, 0]) < 0.3) & (np.abs(co[hem, 2] - z_cut) < 0.06)]
+        col = np.array([int(np.argmin(np.linalg.norm(new_pos[top, :2] - co[i, :2], axis=1))) for i in hem])
+        o0 = new_pos[top[col], 2] - co[hem, 2]
+        hem, col, o0 = hem[o0 > 0.006], col[o0 > 0.006], o0[o0 > 0.006]
+        want = np.minimum(o0, ex["hem_overlap"])
+        # how much of a column's lift a vertex gets: belt and skirt top all of it, none 40 cm further down
+        share = np.where(rows < 0, 1.0, smoothstep(0.4, 0.04, zs[0] - zs[np.maximum(rows, 0)]))
+        belt = rows < 0
+        order, context = self.key_contexts(deltas)
+        done = []
+        for k in order:
+            if B.MORPH_KIND[k] not in ("macro", "corr"):
+                continue
+            combo = context(k) + [k]
+            X = new_pos + sum(deltas[c] for c in combo)
+            J = co + sum(jd[c] for c in combo)
+            lack = want - (X[top[col], 2] - J[hem, 2])
+            if lack.max() < 0.004:                                       # what is left of the overlap still covers the hem
+                continue
+            raw = np.zeros(len(top))
+            np.maximum.at(raw, col, lack)
+            raw = np.maximum(raw, raw[::-1])
+            L = raw.copy()
+            for _ in range(8):
+                e = np.r_[L[0], L, L[-1]]
+                L = np.maximum(raw, 0.25 * e[:-2] + 0.5 * e[1:-1] + 0.25 * e[2:])
+            body = B.BASE_ARR.copy()
+            for c in combo:
+                body = body + B.delta[c]
+            skin = self.body_bvh(body)
+            jack = BVHTree.FromPolygons([Vector(p) for p in J], jpolys)
+
+            def signed(bvh, p, reach):
+                loc, nrm, _, dist = bvh.find_nearest(p, reach)
+                return None if loc is None else (dist if (p - loc).dot(nrm) >= 0 else -dist)
+            up = L[cols] * share
+            Y = X.copy()
+            for i in np.where(up > 0.0005)[0]:
+                p0 = Vector(X[i])
+                p = p0 + Vector((0, 0, up[i]))
+                out = Vector((p.x, p.y - cy, 0.0)).normalized()
+                s0 = signed(skin, p0, 0.15)
+                for _ in range(4):
+                    s1 = signed(skin, p, 0.15)
+                    if s0 is not None and s1 is not None and s1 < s0 - 1e-4:
+                        p = p + out * min(s0 - s1, 0.03)
+                if belt[i]:                                              # and over the jacket where it now lies on it
+                    hit = jack.ray_cast(p + out * 0.06, -out, 0.12)
+                    if hit[0] is not None and hit[3] < 0.06 + ex["belt_offset"]:
+                        p = p + out * (0.06 + ex["belt_offset"] - hit[3])
+                Y[i] = p[:]
+            deltas[k] = symmetric(deltas[k] + (Y - X))
+            done.append((k, round(1000 * float(lack.max()), 1), round(1000 * float(np.linalg.norm(Y - X, axis=1).max()), 1)))
+        print("BUILD coat belt over the jacket hem (missing mm, moved mm):", done)
+
+    def coat_breast_room(self, obj, rec):
+        """Room for a large, soft breast that hangs down to the belt. The breast detail keys (height, spacing, form) are
+        fitted one by one on the largest cup (clearance, key_contexts), not on the largest SOFT cup: there the three of them
+        together put the waist's hard pins up to 20 mm inside the breast. What is missing over all 27 combinations goes into
+        the corrective of large + soft, which is 0 on every other shape: belt and skirt ex['breast_room'] m off the skin
+        (the run leans another 9 mm into them), the jacket EPS_BODY."""
+        B = self.B
+        K = "corr_breast_cup_max__breast_firm_min"
+        room = rec["spec"]["coat"]["breast_room"]
+        me = obj.data
+        S = get_shapes(obj)
+        base = S["Basis"]
+        d = {k: S[k] - base for k in S if k != "Basis"}
+        _, polys = mesh_arrays(obj)
+        nb = neighbours(len(base), polys)
+        ctx = ["gender_female", "breast_cup_max", "breast_firm_min", K]
+        X0, P0 = base + sum(d[k] for k in ctx), B.BASE_ARR + sum(B.delta[k] for k in ctx)
+        n0 = rec["ext"]["n0"]
+        eps = np.where(np.arange(len(base)) < n0, EPS_BODY, room)
+        eps[n0:] = np.where(base[n0:, 2] > rec["ext"]["z_cut"] - 0.15, room, EPS_BODY)
+        axes = [(None, "bdet_%s_decr" % s, "bdet_%s_incr" % s) for s in ("breast_height", "breast_dist", "breast_point")]
+        combos = [[k for k in (a, b, c) if k] for a in axes[0] for b in axes[1] for c in axes[2]]
+        near = np.where((X0[:, 2] > rec["ext"]["z_cut"] - 0.3) & (np.abs(base[:, 0]) < 0.3))[0]
+        shapes = [(self.body_bvh(P0 + sum((B.delta[k] for k in c), np.zeros_like(P0))), sum((d[k] for k in c), np.zeros_like(X0))) for c in combos]
+
+        def push(disp):
+            for bvh, dx in shapes:
+                for i in near:
+                    p = Vector(X0[i] + dx[i] + disp[i])
+                    loc, nrm, _, dist = bvh.find_nearest(p, 0.045)
+                    if loc is None:
+                        continue
+                    sd = (p - loc).dot(nrm)
+                    if -0.04 < sd < eps[i]:
+                        disp[i] += np.array(nrm) * (eps[i] - sd)
+            return disp
+        disp = np.zeros_like(base)
+        for _ in range(3):
+            disp = push(disp)
+            mag = np.linalg.norm(disp, axis=1)               # spread to the neighbours, as clearance() does
+            sm = np.array([0.5 * disp[i] + 0.5 * disp[ns].mean(0) if len(ns) else disp[i] for i, ns in enumerate(nb)])
+            disp = np.where((np.linalg.norm(sm, axis=1) > mag)[:, None], sm, disp)
+        disp = push(disp)
+        disp[np.linalg.norm(disp, axis=1) < B.ZERO_BELOW["corr"]] = 0.0
+        me.shape_keys.key_blocks[K].data.foreach_set("co", (base + d[K] + disp).astype(np.float32).ravel())
+        me.update()
+        n = int((disp != 0).any(1).sum())
+        print("BUILD coat breast room: %s, %d verts, up to %.1f mm" % (K, n, 1000 * np.linalg.norm(disp, axis=1).max()))
+        return n
 
     # ---- trench coat: standing collar + broad lapels ---------------------------------------------------
     def coat_collar(self, obj, g, fit, rec):
@@ -3327,6 +3512,10 @@ class Clothing:
                 item["hidesLowerVertices"] = rec["hidesLower"]
             if ce:
                 item["cloth"] = ce
+            if g.get("arm_clearance"):
+                deg, morphs, most = g["arm_clearance"]
+                assert set(morphs) <= set(self.B.delta), "arm_clearance: unknown morph in %s" % sorted(morphs)
+                item["armClearance"] = {"deg": deg, "max": most, "morphs": morphs}
             items.append(item)
         cat = {"version": 1, "slots": SLOTS, "slotLabels": SLOT_LABELS,
                "bodyZones": dict(sorted(self.zone_bits.items(), key=lambda kv: kv[1])),

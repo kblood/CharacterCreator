@@ -23,6 +23,12 @@ What was learned while building the garments, the hoodie / shirt / shorts and dr
 | Shoe through the jeans hem | One collider per lower garment let the sock hide the tongue | Every connected part is its own clearance collider; `wrap()` for closed lower garments. |
 | Hole under the jaw showing the mouth interior (red) | Zone ray from the jaw underside met the collar within `reach` -> skin above the garment hidden | Zone limited to the garment's highest vertex + 5 mm (open garments). |
 | Long hair / braid into a hood or tall collar | Hair is static | `web/materials.js` `createHairCollider` + `calibrate(garments)`; a strand starting at the nape can still touch. |
+| Forearm inside the waist of a loose coat while standing; hard pins inside the body | The waist stands 5-8 cm off the body and is pinned; the clips let the arms hang where a T-shirt leaves room | `arm_clearance` (section 2), at most 12 degrees. What is missing then: `waist_in` on the morphs that need it. Not a smaller waist for everybody: that changes the cut. |
+| A strip of T-shirt between the jacket's hem and the belt, on a big soft body only | Belt and skirt are bound to the skin, and that slides down with the belly; the hem does not | `hem_overlap` (`coat_hem_under_belt`): per morph, the belt stays 8 mm over the hem. |
+| The skirt bulges out over the belt, on a body where the waist is narrow | Less than `layerThickness` (15 mm) between the skirt and the T-shirt under it: the solver pushes the skirt out, the belt is pinned | Bring the skirt in, the belt less (`waist_in_belt`). |
+| A large breast inside the pinned waist, only with several breast sliders together | The detail morphs (height, spacing, form) are fitted one at a time, and on the largest cup, not the largest SOFT cup | `breast_room` (`coat_breast_room`): the rest over all 27 settings goes into the corrective of large + soft. |
+| A toe comes through the middle of a hem panel for 1-2 frames, all particles around it are in front of it | The contacts move particles, and those are 4-8 cm apart | Fixed in `web/cloth/drawfix.js` (panels, docs/CLOTH_RUNTIME.md Frame flow 6). |
+| A spike from a belt corner into the belly | `coat_skirt`: above the skirt the ray at a front edge passes through the open front, radius 0 | Fixed: the corner takes the radius of the belt row below. Seen only by `garment_inside`: it lies inside hidden skin. |
 | Step / bump at the hip sides of a cloth skirt (dress), cloth on only | UNVERIFIED, see section 4 | - |
 
 ## 2. Design-time rules for a new garment
@@ -48,6 +54,16 @@ What was learned while building the garments, the hoodie / shirt / shorts and dr
 - `limit="arms,hips"` capsules push particles out; `limitSlack` 0.008 on the dress (hands at the sides).
 - Keep `check_garment` stretch rows green: p99 <= 1.65, mean <= 1.3, body pen <= cloth off.
 
+**Arms beside a loose garment**
+- The clips hold the arms where a body in thin clothes holds them (upper arm 6 deg out in idle). A coat waist 5-8 cm off the body is
+  then in the way, and a hard pin cannot give way. `arm_clearance=(deg, {morph: deg})` on the garment holds the upper arms further
+  out, in every clip, while it is worn. Legs, trunk and the garment itself do not change.
+- `arm_clearance` has a `max`, 12 degrees for the coat: with 21.6 degrees, which the fit gave heavy + no muscle, the character stood like a
+  gunslinger. Beyond the cap the waist gives way (`waist_in`), and what is left stays inside (section 4).
+- The need depends on the body: 0 deg on a thin one, 15 deg on heavy + no muscle. So it is a base angle plus one delta per
+  morph, not one angle for all. Fit: the smallest angle on 132 shapes (32 named, 100 random) that keeps every hard pin 8 mm clear in idle,
+  walk and run and the fabric up to 5 cm above the pins out of the arm, then a linear fit that is never below it.
+
 **Zones (hidden skin)**
 - Zone bit = index in `GARMENTS` (dress 2048, jacket 4096, boots 8192). Adding a garment in the middle of the
   list renumbers all later ones.
@@ -68,6 +84,7 @@ What was learned while building the garments, the hoodie / shirt / shorts and dr
 | check | what | time (this PC) | when |
 |---|---|---|---|
 | `node tools/check_garment.mjs <id> --bodies all` | budgets, licence, skinning, 92 morphs, clearance to skin / lower layers on 9 bodies + 69 morph extremes, holes, cloth sim rows (cloth garments), integrity per body | ~1-2 min skinned, ~5-10 min a cloth garment | every garment change; must end `=> OK` |
+| `node tools/garment_inside.mjs [id ...]` | skinned points INSIDE the closed body (winding number), hard pins apart, rest on 37 shapes + idle / walk / run on 9 bodies; also finds what hidden skin covers up | ~1-4 min a garment | every new garment, every change of a clip or of `cloth` pins |
 | `node --test` | whole suite incl. reduced integrity matrix, sock-inside, hole tests, walk / run limits | ~4 min | before handing over |
 | `node tools/cloth_integrity.mjs` (default timeline) | full matrix: every outfit x 9 bodies x idle / walk / run / idle>run, worker path | ~30-40 min | on demand only |
 | `... --timeline moves` / `--timeline land` | strafe, walk_back, jump, idle variants / fall + land | ~1 h / ~30 min | on demand only |
@@ -91,10 +108,47 @@ the front hip through the coat in run, 2-4 vertices, 24-36 mm.
   positions +-1e-7 m) and asserts how many pass (`COAT_CHAOTIC` in `tests/cloth.test.mjs`; threshold >= 6 of 8 is
   PROVISIONAL until the owner decides ROADMAP decision 3). Same seeds -> same count on every run. Measured on
   87bd0d7: 5 of 8 (seeds 3, 4, 6, 7, 8 pass), so the test is red; the solver is not tuned to make it green.
+- 2026-12-13, with `arm_clearance` on the coat: 8 of 8, nothing through the coat on any seed, median stretch p99 1.593 -> 1.215.
+  The forearms no longer push on the pinned waist. Solver and thresholds are unchanged.
 - Hypothesis: the coat's free panel at the hip sits within one solver iteration of the layer; a small phase
   difference decides which side it settles on.
 - Next: measure the margin (closest coat particle to the tee at the hip over the run) instead of pass / fail;
   try a hip-only `layerThickness` or a pinned band 2-3 cm lower at the hip. Do not pick a lucky build.
+
+**Toe through the coat hem, walk -> run: solved 2026-12-13** (`integrity: tee+skirt+coat / neutral` was red for a day)
+- Cause: in a fade the worker's prediction misses by about 2 cm, the lag shift then pulls the hem back over a toe that moves 68 mm
+  a frame, and the toe passes between particles that are 4-8 cm apart. Not the arms: they leaned on the coat and hid it. Fix: the
+  panel contact of `web/cloth/drawfix.js`.
+- Chaotic (coat bind positions +-1e-7 m), so counted over 49 seeds of that test: 0 fail, 3 before the arm clearance, 6 with it alone.
+  Full matrix, the six outfits with the coat: 2 of 1800 cases over the limit, 5 and 9 before.
+  Wider (3 outfits x 9 bodies x 4 seeds, every 2nd frame): 3 of 15012 frames over the limit, 75 and 22 before.
+- Left: run, child 12 vertices / 24 mm and female 3 / 8 mm, shoe through the coat in one frame. There the foot is 2-3 cm through in the
+  SOLVED frame already, so it is the solver's contact at 60 fps, not the drawn frame.
+
+**Hard pins of the coat inside the body, at the arm cap (2026-12-13)** - more than 12 degrees looks like a gunslinger, so some bodies keep
+less room than the 8 mm the fit asks for. Ordinary bodies (sliders within +-0.6, 150 random ones) are all clear in idle, walk and run, by
+5.7 mm or more. Of random bodies over the full slider range 61 of 150 and 75 of 200 want more than 12 degrees (up to 29), and in idle 19 of
+the 150 and 5 of the 200 have a pin inside. The known groups (mm inside, idle / walk / run):
+- heavy, no muscle, uncommon proportions, any age, either sex: the worst group, the forearm presses into the waist. Boy 20 / 20 / 20, the worst
+  random boy 24 / 22 / 22, girl 14 / 13 / 13, short old man 19 / 10 / 6, an average-height adult 6 / 2 / 3. A grown man of average height is clear, by 5;
+- a short girl without muscle, uncommon proportions (the worst of 100 random bodies): 13 mm in idle, 7 in walk; another, taller: 3 mm in run;
+- the corner of all sliders (`corner_girl`): 4 mm in walk, 18 in run, there the thigh and the belly. `corner_boy` is clear, by 0.6 mm in walk.
+- the other clips, 37 shapes x 12 clips: girl `idle_fidget` 8 mm (3 without the cap), `soft+low+wide+pointed` jump 5, `corner_boy` jump 11,
+  `corner_girl` jump 32 / land 25 / `idle_fidget` 13. Heavy + no muscle and the child touch in `idle_fidget` (2 and 1 mm in the independent
+  check, 0.1 and none in `garment_inside`). The heavy, uncommon group was not measured in these clips.
+- No morph belongs to those mixes, so there is nothing to correct in the build. `tests/garment_inside.test.mjs` `PIN_FLOOR` holds the
+  numbers. Next, if it ever shows: the elbow (forearm outwards), not more shoulder.
+
+**T-shirt visible between the coat's jacket and belt, extreme shapes (2026-12-13)** - seen in the independent check, not fixed:
+- large soft breasts, worst when low: thin slivers in idle and run. Inferred: the belt is pushed out, the jacket is not;
+- a short thin girl with uncommon proportions: a hole in the jacket's back above the belt. Inferred: `waist_in` pulls the jacket in;
+- heavy with uncommon proportions: patches at the back of the belt; heavy + no muscle: a hairline at the belt in run.
+
+**Armpit fabric of the coat inside the body** - on heavy + no muscle 106 / 117 / 164 points in idle / walk / run, up to 38 mm. Hidden by the arm.
+
+**T-shirt speck at the rear armpit of the coat, run (female, heavy)** - one T-shirt vertex (shoulder blade side, 1.19-1.25 m) comes 15 mm
+through while the arm swings back; the arm used to hide it. Below the limit of the harness, visible in a close-up.
+- Next: hide that T-shirt part under the coat (zone), not a thicker coat.
 
 **Dress hip step (cloth on, clearest on male bodies)** - a step / bump in the skirt at the hip sides below the
 belt; cloth off is smooth.

@@ -125,6 +125,15 @@ keeps both GLBs consistent. Details/gotchas (slotted actions, frame offset, no f
   - the new vertices are bound to the nearest body triangle (barycentric + scaled offset) so they get all
     morph targets. Their deltas are then symmetrised over mirror pairs, and the x delta fades out within
     3 cm of the centre line, so the front / vent edges cannot cross at any shape;
+  - three corrections of those deltas, for shapes where the waist has to do something else than the skin under it
+    (2026-12-13; the neutral shape does not change, and of the morphs of one slider only `muscle_max` and
+    `proportions_uncommon`):
+    - `hem_overlap` (`coat_hem_under_belt`): belt and skirt top follow the skin, the jacket's hem does not, so on heavy +
+      no muscle the belt slid 28 mm below the hem. Per morph, the belt goes back up until it covers the hem by 8 mm;
+    - `waist_in` (`coat_waist_in`): on the named morphs the sides of the waist come 10-14 mm in, away from the arms; the
+      belt only `waist_in_belt` = 1/4 of that;
+    - `breast_room` (`coat_breast_room`): what is missing between coat and breast over all 27 settings of breast height,
+      spacing and form goes into the corrective of large + soft, after the clearance pass;
   - UVs point at a rectangle of the texture filled with the median jacket cloth colour and a fine twill
     noise.
   - `coat_drop_pockets` (before the skirt): the four chest pocket pieces (UV islands of <= 60 faces in the

@@ -477,8 +477,9 @@ Tests: 206, 204 pass, 1 skipped, 1 fail (the chaotic coat test below; 4 of 8 per
 - `tests/cloth.test.mjs` coat over T-shirt + jeans, female, is chaotic (see above) and fails on the current build.
   Since ROADMAP M2 it asserts over 8 fixed perturbations (>= 6 of 8, PROVISIONAL, decision 3); measured 5 of 8.
   Measured baseline of this build: [docs/baseline/](baseline/).
-- Visible cloth penetrations: 20 of 5108 cases remain above threshold in the full integrity matrix (see "Dress,
-  jacket, boots"); 2 of them are in `tests/integrity.test.mjs` `KNOWN_FAILING` (old body). Fingertips through the coat side
+- Visible cloth penetrations: 17 of 5108 cases remain above threshold in the full integrity matrix (2026-12-13; 20 in "Dress,
+  jacket, boots"), 2 of them with the coat (a shoe through it for one frame in run, child and female); 1 of them is in
+  `tests/integrity.test.mjs` `KNOWN_FAILING` (old body). Fingertips through the coat side
   in walk (hands are not a cloth layer). Coat stretch p99 in the 10 s matrix: 1.666 / 1.656 on female (the test
   threshold 1.65 is met on the test timeline).
 - Macro morphs outside the 32 corrective pairs (and 3-way combinations) are still linear.

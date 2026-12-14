@@ -170,9 +170,9 @@ export function probeJaw(D, { bodies = Object.keys(PROBE_BODIES), outfits = Obje
   for (const bn of bodies) {
     const values = PROBE_BODIES[bn];
     for (const on of outfits) {
-      const ch = createCharacter(D, values);
       const sex = (Number(values.gender ?? 1) || 0) < 0 ? 'female' : 'male';
       const worn = resolveOutfit(D.catalog, [...defaultUnderwear(D.catalog, sex), ...JAW_OUTFITS[on]]);
+      const ch = createCharacter(D, values, worn);
       const mask = hiddenZoneMask(D.catalog, worn);
       const bBase = morphed(body, ch), tBase = morphed(teeth, ch), gBase = Object.fromEntries(worn.map(id => [id, morphed(garments(id), ch)]));
       // zones (slider shape): jaw = head-weighted skin below the lowest tooth (the underside of jaw and chin),
@@ -497,7 +497,7 @@ export async function probeHair(D, { bodies = ['male', 'female'], styles = null,
       const gid = HAIR_GARMENT[oname], G = garmentParts[gid];
       const worn = resolveOutfit(D.catalog, [...defaultUnderwear(D.catalog, sex), ...outfit]);
       for (const hid of ids) for (const pushOn of [false, true]) {
-        const ch = createCharacter(D, values), H = hairs[hid];
+        const ch = createCharacter(D, values, worn), H = hairs[hid];
         const hBase = morphed(H, ch), gBase = morphed(G, ch);
         // collar / hood region (triangles): _CCCOLLAR on the coat collar and the hoodie hood; the jacket (CC0 collar,
         // no attribute) = vertices within jacketRadius of the neck joint horizontally and above neck - jacketNeckDrop

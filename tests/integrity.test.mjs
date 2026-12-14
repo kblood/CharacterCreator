@@ -29,7 +29,7 @@ export const MATRIX = [
   ['coat', 'female'],             // coat over the underwear only (failed: trenchcoat:body)
   ['coat+shoes', 'neutral'],      // socks / shoes through the coat in run (failed: trenchcoat:socks 8 / 11.5 mm)
   ['tee+skirt+coat', 'female'],   // skirt through the coat, female coat stretch
-  ['coat+shoes', 'old'],          // still fails: KNOWN_FAILING trenchcoat:socks
+  ['coat+shoes', 'old'],          // sock through the coat hem in run (fixed 2026-12-13: drawfix.js panel contact)
   ['tee+jeans+shoes', 'old'],     // still fails: KNOWN_FAILING tshirt:body
   // hoodie / long-sleeve shirt / shorts (docs/CLOTHING_GUIDE.md appendix): bodies where they were tightest
   ['hoodie+jeans+shoes', 'female'],
@@ -56,9 +56,6 @@ export const MATRIX = [
  */
 export const KNOWN_FAILING = [
   // Measured on this test's timeline, 2026-10-01 (the full matrix: docs/CLOTH_RUNTIME.md "Integrity harness").
-  // old, run: the sock at the calf collar comes through the coat hem (5 vertices / 8.6 mm); the coat layer
-  // thickness 0.015 fixed it on neutral / female / male but not here
-  { outfit: 'coat+shoes', pair: 'trenchcoat:socks' },
   // old / child: the skinned (not simulated) T-shirt sinks into the belly (3-4 vertices, >= 24 mm), in every clip
   // since the T-shirt was fitted; not addressed by the review fixes
   { outfit: 'tee+jeans+shoes', pair: 'tshirt:body' },

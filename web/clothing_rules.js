@@ -63,6 +63,23 @@ export function layerHiddenZoneMask(catalog, worn) {
   return hiddenZoneMask(catalog, worn.filter(id => collidesAsLayer(catalog?.items?.find(i => i.id === id))));
 }
 
+/**
+ * How far out (deg) the upper arms must be held for the worn items: the largest `armClearance` of them. A garment that stands off
+ * the waist (the long coat) otherwise has the hanging forearms inside its cloth; its waist is pinned, so the cloth solver cannot
+ * move out of their way. The need depends on the body, so the catalog has a base angle + one delta per morph:
+ *   armClearance: { deg, max, morphs: { <morph>: deg } }  ->  deg + sum(influence * delta), never below 0 or above max (beyond
+ *   ~12 degrees the character no longer looks relaxed: a little of the forearm in the coat is the smaller fault).
+ * influences: morph name -> weight (character.js sliderInfluences). Items without the field need nothing (0).
+ */
+export function armClearanceOf(catalog, worn, influences = {}) {
+  let deg = 0;
+  for (const id of worn) {
+    const a = catalog?.items?.find(i => i.id === id)?.armClearance;
+    if (a) deg = Math.max(deg, Math.min(a.max ?? Infinity, Object.entries(a.morphs ?? {}).reduce((s, [m, d]) => s + d * (influences[m] ?? 0), a.deg)));
+  }
+  return deg;
+}
+
 /** Ids of the default underwear for sex 'male' | 'female' (catalog defaultUnderwear; [] without one). */
 export function defaultUnderwear(catalog, sex) {
   const known = new Set(catalog?.items?.map(i => i.id) ?? []);
